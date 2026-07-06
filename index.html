@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>PDF合并工具 - 手机电脑都能用</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             max-width: 600px;
             margin: 0 auto;
             padding: 20px;
@@ -19,14 +19,28 @@
             padding: 20px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
-        h1 {
-            font-size: 22px;
-            text-align: center;
-            margin: 0 0 10px;
+        h1 { font-size: 22px; text-align: center; margin: 0 0 5px; }
+        .subtitle { text-align: center; color: #666; font-size: 14px; margin-bottom: 15px; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            background: #e0e0e0;
+        }
+        .btn-primary { background: #4CAF50; color: white; flex: 1; }
+        .btn-danger { background: #f44336; color: white; }
+        .btn-up-down {
+            background: #2196F3; color: white;
+            padding: 4px 10px; font-size: 12px; margin-left: 4px;
         }
         .file-list {
             margin: 15px 0;
-            min-height: 100px;
+            min-height: 80px;
+            max-height: 300px;
+            overflow-y: auto;
             border: 2px dashed #ccc;
             border-radius: 8px;
             padding: 10px;
@@ -42,55 +56,42 @@
             border-radius: 4px;
             border: 1px solid #eee;
         }
-        .file-name {
-            flex: 1;
-            word-break: break-all;
-            font-size: 14px;
-        }
-        .btn-group {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        button {
-            padding: 10px 16px;
-            border: none;
-            border-radius: 6px;
-            font-size: 14px;
-            cursor: pointer;
-            background: #e0e0e0;
-        }
-        .btn-primary {
-            background: #4CAF50;
-            color: white;
-            flex: 1;
-        }
-        .btn-danger {
-            background: #f44336;
-            color: white;
-        }
-        .btn-up-down {
-            background: #2196F3;
-            color: white;
-            padding: 4px 10px;
-            font-size: 12px;
-            margin-left: 4px;
-        }
-        .tip {
-            color: #888;
-            font-size: 12px;
-            text-align: center;
-            margin-top: 15px;
-        }
-        input[type="file"] {
+        .file-name { flex: 1; word-break: break-all; font-size: 14px; }
+        .tip { color: #888; font-size: 12px; text-align: center; margin-top: 15px; }
+        input[type="file"] { display: none; }
+
+        /* 进度遮罩 */
+        #progressOverlay {
             display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
         }
+        #progressBox {
+            background: white;
+            border-radius: 12px;
+            padding: 30px 40px;
+            text-align: center;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #e0e0e0;
+            border-top: 4px solid #4CAF50;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 15px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        #progressText { font-size: 14px; color: #333; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>📄 PDF合并器</h1>
-        <p style="text-align:center;color:#666;font-size:14px;">手机 · 电脑 · 直接网页合并</p>
+        <p class="subtitle">手机 · 电脑 · 直接网页合并</p>
         
         <div class="btn-group">
             <button onclick="document.getElementById('fileInput').click()" style="flex:1;">➕ 选择PDF文件</button>
@@ -100,16 +101,35 @@
         <input type="file" id="fileInput" accept=".pdf" multiple onchange="addFiles(this.files)">
         
         <div class="file-list" id="fileList">
-            <p style="color:#aaa;text-align:center;line-height:80px;">请选择PDF文件（可多选）</p>
+            <p style="color:#aaa;text-align:center;line-height:60px;">请选择PDF文件（可多选）</p>
         </div>
         
         <button class="btn-primary" onclick="mergePDFs()" style="width:100%;margin-top:10px;">🔗 合并并下载</button>
         <p class="tip">文件在您本地处理，不会上传到任何服务器，绝对安全</p>
-        <p class="tip" style="margin-top:5px;">© 一颗螺丝钉</p>
+        <p class="tip" style="margin-top:3px;">⚠ 大文件处理需要10-30秒，请耐心等待</p>
+        <p class="tip" style="margin-top:3px;">© 一颗螺丝钉</p>
     </div>
 
+    <!-- 进度提示遮罩 -->
+    <div id="progressOverlay">
+        <div id="progressBox">
+            <div class="spinner"></div>
+            <p id="progressText">正在合并中，请稍候...</p>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script>
         let pdfFiles = [];
+        
+        function showProgress(text) {
+            document.getElementById('progressText').textContent = text;
+            document.getElementById('progressOverlay').style.display = 'flex';
+        }
+        
+        function hideProgress() {
+            document.getElementById('progressOverlay').style.display = 'none';
+        }
         
         function addFiles(fileList) {
             for (let file of fileList) {
@@ -124,7 +144,7 @@
                     };
                     reader.readAsArrayBuffer(file);
                 } else {
-                    alert("仅支持PDF文件");
+                    alert("仅支持PDF文件，请重新选择");
                 }
             }
             document.getElementById('fileInput').value = '';
@@ -133,7 +153,7 @@
         function renderFileList() {
             const container = document.getElementById('fileList');
             if (pdfFiles.length === 0) {
-                container.innerHTML = '<p style="color:#aaa;text-align:center;line-height:80px;">请选择PDF文件（可多选）</p>';
+                container.innerHTML = '<p style="color:#aaa;text-align:center;line-height:60px;">请选择PDF文件（可多选）</p>';
                 return;
             }
             let html = '';
@@ -151,53 +171,53 @@
             container.innerHTML = html;
         }
         
-        function moveUp(index) {
-            if (index === 0) return;
-            [pdfFiles[index-1], pdfFiles[index]] = [pdfFiles[index], pdfFiles[index-1]];
-            renderFileList();
-        }
-        
-        function moveDown(index) {
-            if (index === pdfFiles.length - 1) return;
-            [pdfFiles[index], pdfFiles[index+1]] = [pdfFiles[index+1], pdfFiles[index]];
-            renderFileList();
-        }
-        
-        function removeFile(index) {
-            pdfFiles.splice(index, 1);
-            renderFileList();
-        }
-        
-        function clearFiles() {
-            pdfFiles = [];
-            renderFileList();
-        }
+        function moveUp(i) { if (i > 0) { [pdfFiles[i-1], pdfFiles[i]] = [pdfFiles[i], pdfFiles[i-1]]; renderFileList(); } }
+        function moveDown(i) { if (i < pdfFiles.length - 1) { [pdfFiles[i], pdfFiles[i+1]] = [pdfFiles[i+1], pdfFiles[i]]; renderFileList(); } }
+        function removeFile(i) { pdfFiles.splice(i, 1); renderFileList(); }
+        function clearFiles() { pdfFiles = []; renderFileList(); }
         
         async function mergePDFs() {
             if (pdfFiles.length === 0) {
                 alert("请先添加PDF文件");
                 return;
             }
-            const { PDFDocument } = PDFLib;
-            const mergedPdf = await PDFDocument.create();
             
-            for (let file of pdfFiles) {
-                const pdf = await PDFDocument.load(file.data);
-                const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
-                copiedPages.forEach(page => mergedPdf.addPage(page));
+            showProgress("正在合并中，请稍候...");
+            
+            try {
+                // 使用 setTimeout 让进度条先渲染出来
+                await new Promise(resolve => setTimeout(resolve, 100));
+                
+                const { PDFDocument } = PDFLib;
+                const mergedPdf = await PDFDocument.create();
+                const total = pdfFiles.length;
+                
+                for (let i = 0; i < total; i++) {
+                    showProgress(`正在处理 ${i+1}/${total}: ${pdfFiles[i].name}`);
+                    const pdf = await PDFDocument.load(pdfFiles[i].data, { ignoreEncryption: true });
+                    const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+                    copiedPages.forEach(page => mergedPdf.addPage(page));
+                }
+                
+                showProgress("正在生成文件，准备下载...");
+                const mergedPdfBytes = await mergedPdf.save({ useObjectStreams: false });
+                const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '合并后的文件.pdf';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                
+                hideProgress();
+            } catch (e) {
+                hideProgress();
+                alert("合并失败：" + e.message + "。请检查PDF文件是否损坏或受密码保护。");
             }
-            
-            const mergedPdfBytes = await mergedPdf.save();
-            const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
-            const url = URL.createObjectURL(blob);
-            
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = '合并后的文件.pdf';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
         }
     </script>
 </body>
