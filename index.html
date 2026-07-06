@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>PDF合并工具 - 手机电脑都能用</title>
+    <title>PDF合并器 - 手机电脑都能用</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -65,7 +65,7 @@
             display: none;
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.5);
+            background: rgba(0,0,0,0.6);
             z-index: 999;
             justify-content: center;
             align-items: center;
@@ -73,19 +73,22 @@
         #progressBox {
             background: white;
             border-radius: 12px;
-            padding: 30px 40px;
+            padding: 25px 30px;
             text-align: center;
+            width: 80%;
+            max-width: 300px;
         }
         .spinner {
-            width: 40px; height: 40px;
+            width: 36px; height: 36px;
             border: 4px solid #e0e0e0;
             border-top: 4px solid #4CAF50;
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
-            margin: 0 auto 15px;
+            margin: 0 auto 12px;
         }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        #progressText { font-size: 14px; color: #333; }
+        #progressText { font-size: 14px; color: #333; margin-bottom: 5px; }
+        #progressDetail { font-size: 12px; color: #888; }
     </style>
 </head>
 <body>
@@ -105,8 +108,8 @@
         </div>
         
         <button class="btn-primary" onclick="mergePDFs()" style="width:100%;margin-top:10px;">🔗 合并并下载</button>
-        <p class="tip">文件在您本地处理，不会上传到任何服务器，绝对安全</p>
-        <p class="tip" style="margin-top:3px;">⚠ 大文件处理需要10-30秒，请耐心等待</p>
+        <p class="tip">文件在您本地处理，不会上传到任何服务器</p>
+        <p class="tip" style="margin-top:3px;">⚠ 大文件合并需10-60秒，请耐心等待进度条完成</p>
         <p class="tip" style="margin-top:3px;">© 一颗螺丝钉</p>
     </div>
 
@@ -114,7 +117,8 @@
     <div id="progressOverlay">
         <div id="progressBox">
             <div class="spinner"></div>
-            <p id="progressText">正在合并中，请稍候...</p>
+            <p id="progressText">正在合并中...</p>
+            <p id="progressDetail"></p>
         </div>
     </div>
 
@@ -122,8 +126,9 @@
     <script>
         let pdfFiles = [];
         
-        function showProgress(text) {
+        function showProgress(text, detail = '') {
             document.getElementById('progressText').textContent = text;
+            document.getElementById('progressDetail').textContent = detail;
             document.getElementById('progressOverlay').style.display = 'flex';
         }
         
@@ -144,7 +149,7 @@
                     };
                     reader.readAsArrayBuffer(file);
                 } else {
-                    alert("仅支持PDF文件，请重新选择");
+                    alert("仅支持PDF文件");
                 }
             }
             document.getElementById('fileInput').value = '';
@@ -182,24 +187,27 @@
                 return;
             }
             
-            showProgress("正在合并中，请稍候...");
+            showProgress("准备合并...", `共 ${pdfFiles.length} 个文件`);
+            await new Promise(resolve => setTimeout(resolve, 100));
             
             try {
-                // 使用 setTimeout 让进度条先渲染出来
-                await new Promise(resolve => setTimeout(resolve, 100));
-                
                 const { PDFDocument } = PDFLib;
                 const mergedPdf = await PDFDocument.create();
                 const total = pdfFiles.length;
+                let globalPage = 0;
                 
                 for (let i = 0; i < total; i++) {
-                    showProgress(`正在处理 ${i+1}/${total}: ${pdfFiles[i].name}`);
-                    const pdf = await PDFDocument.load(pdfFiles[i].data, { ignoreEncryption: true });
+                    const file = pdfFiles[i];
+                    showProgress(`正在处理第 ${i+1}/${total} 个文件`, file.name);
+                    
+                    const pdf = await PDFDocument.load(file.data, { ignoreEncryption: true });
+                    const pageCount = pdf.getPageCount();
                     const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
                     copiedPages.forEach(page => mergedPdf.addPage(page));
+                    globalPage += pageCount;
                 }
                 
-                showProgress("正在生成文件，准备下载...");
+                showProgress("正在生成合并文件...", `共计 ${globalPage} 页，请稍候`);
                 const mergedPdfBytes = await mergedPdf.save({ useObjectStreams: false });
                 const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
                 const url = URL.createObjectURL(blob);
@@ -212,11 +220,10 @@
                 document.body.removeChild(a);
                 
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-                
                 hideProgress();
             } catch (e) {
                 hideProgress();
-                alert("合并失败：" + e.message + "。请检查PDF文件是否损坏或受密码保护。");
+                alert("合并失败：" + e.message + "。请检查PDF是否加密或已损坏。");
             }
         }
     </script>
