@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>PDF合并工具 - 手机电脑都能用</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            font-size: 22px;
+            text-align: center;
+            margin: 0 0 10px;
+        }
+        .file-list {
+            margin: 15px 0;
+            min-height: 100px;
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 10px;
+            background: #fafafa;
+        }
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px;
+            background: white;
+            margin-bottom: 5px;
+            border-radius: 4px;
+            border: 1px solid #eee;
+        }
+        .file-name {
+            flex: 1;
+            word-break: break-all;
+            font-size: 14px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            background: #e0e0e0;
+        }
+        .btn-primary {
+            background: #4CAF50;
+            color: white;
+            flex: 1;
+        }
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+        .btn-up-down {
+            background: #2196F3;
+            color: white;
+            padding: 4px 10px;
+            font-size: 12px;
+            margin-left: 4px;
+        }
+        .tip {
+            color: #888;
+            font-size: 12px;
+            text-align: center;
+            margin-top: 15px;
+        }
+        input[type="file"] {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📄 PDF合并器</h1>
+        <p style="text-align:center;color:#666;font-size:14px;">手机 · 电脑 · 直接网页合并</p>
+        
+        <div class="btn-group">
+            <button onclick="document.getElementById('fileInput').click()" style="flex:1;">➕ 选择PDF文件</button>
+            <button onclick="clearFiles()" class="btn-danger">清空列表</button>
+        </div>
+        
+        <input type="file" id="fileInput" accept=".pdf" multiple onchange="addFiles(this.files)">
+        
+        <div class="file-list" id="fileList">
+            <p style="color:#aaa;text-align:center;line-height:80px;">请选择PDF文件（可多选）</p>
+        </div>
+        
+        <button class="btn-primary" onclick="mergePDFs()" style="width:100%;margin-top:10px;">🔗 合并并下载</button>
+        <p class="tip">文件在您本地处理，不会上传到任何服务器，绝对安全</p>
+        <p class="tip" style="margin-top:5px;">© 一颗螺丝钉</p>
+    </div>
+
+    <script>
+        let pdfFiles = [];
+        
+        function addFiles(fileList) {
+            for (let file of fileList) {
+                if (file.type === "application/pdf") {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        pdfFiles.push({
+                            name: file.name,
+                            data: new Uint8Array(e.target.result)
+                        });
+                        renderFileList();
+                    };
+                    reader.readAsArrayBuffer(file);
+                } else {
+                    alert("仅支持PDF文件");
+                }
+            }
+            document.getElementById('fileInput').value = '';
+        }
+        
+        function renderFileList() {
+            const container = document.getElementById('fileList');
+            if (pdfFiles.length === 0) {
+                container.innerHTML = '<p style="color:#aaa;text-align:center;line-height:80px;">请选择PDF文件（可多选）</p>';
+                return;
+            }
+            let html = '';
+            pdfFiles.forEach((file, index) => {
+                html += `
+                    <div class="file-item">
+                        <span class="file-name">${file.name}</span>
+                        <div>
+                            <button class="btn-up-down" onclick="moveUp(${index})" ${index === 0 ? 'disabled' : ''}>↑</button>
+                            <button class="btn-up-down" onclick="moveDown(${index})" ${index === pdfFiles.length-1 ? 'disabled' : ''}>↓</button>
+                            <button class="btn-up-down" onclick="removeFile(${index})" style="background:#f44336;">✕</button>
+                        </div>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+        
+        function moveUp(index) {
+            if (index === 0) return;
+            [pdfFiles[index-1], pdfFiles[index]] = [pdfFiles[index], pdfFiles[index-1]];
+            renderFileList();
+        }
+        
+        function moveDown(index) {
+            if (index === pdfFiles.length - 1) return;
+            [pdfFiles[index], pdfFiles[index+1]] = [pdfFiles[index+1], pdfFiles[index]];
+            renderFileList();
+        }
+        
+        function removeFile(index) {
+            pdfFiles.splice(index, 1);
+            renderFileList();
+        }
+        
+        function clearFiles() {
+            pdfFiles = [];
+            renderFileList();
+        }
+        
+        async function mergePDFs() {
+            if (pdfFiles.length === 0) {
+                alert("请先添加PDF文件");
+                return;
+            }
+            const { PDFDocument } = PDFLib;
+            const mergedPdf = await PDFDocument.create();
+            
+            for (let file of pdfFiles) {
+                const pdf = await PDFDocument.load(file.data);
+                const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+                copiedPages.forEach(page => mergedPdf.addPage(page));
+            }
+            
+            const mergedPdfBytes = await mergedPdf.save();
+            const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '合并后的文件.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
